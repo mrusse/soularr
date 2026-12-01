@@ -8,6 +8,7 @@ import sys
 import time
 import shutil
 import difflib
+import unicodedata
 import operator
 import configparser
 import logging
@@ -104,21 +105,26 @@ broken_user = []
 failed_users = {}
 
 
+def _norm(value: str) -> str:
+    text = unicodedata.normalize("NFKD", value)
+    text = re.sub(r"[^a-z0-9]+", " ", "".join(c for c in text if not unicodedata.combining(c)).casefold()).strip()
+    return re.sub(r"^\d+ ", "", text)
+
+
 def album_match(lidarr_tracks, slskd_tracks, username, filetype):
     counted = []
     total_match = 0.0
 
     lidarr_album = lidarr.get_album(lidarr_tracks[0]["albumId"])
-    lidarr_album_name = lidarr_album["title"]
+    lidarr_album_name = _norm(lidarr_album["title"])
     lidarr_artist_name = lidarr_album["artist"]["artistName"]
 
     for lidarr_track in lidarr_tracks:
-        lidarr_filename = lidarr_track["title"] + "." + filetype.split(" ")[0]
+        lidarr_filename = _norm(lidarr_track["title"])
         best_match = 0.0
 
         for slskd_track in slskd_tracks:
-            name, dot, extension = slskd_track["filename"].rpartition(".")
-            slskd_filename = f"{name}.{extension.lower()}" if dot else slskd_track["filename"]
+            slskd_filename = _norm(slskd_track["filename"].split("\\")[-1])
 
             # Try to match the ratio with the exact filenames
             ratio = difflib.SequenceMatcher(None, lidarr_filename, slskd_filename).ratio()
