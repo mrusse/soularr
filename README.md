@@ -194,6 +194,8 @@ download_dir = /downloads
 delete_searches = False
 # Max seconds to wait for downloads (prevents infinite hangs)
 stalled_timeout = 3600
+# Max seconds to wait for one slskd request to answer (0 = no limit)
+request_timeout = 60
 
 [Release Settings]
 # Use the release manually selected in Lidarr, ignoring the other release settings below

@@ -1632,7 +1632,10 @@ def main():
         folder_cache = {}
         broken_user = []
 
-        slskd = slskd_api.SlskdClient(host=slskd_host_url, api_key=slskd_api_key, url_base=slskd_url_base)
+        slskd_request_timeout = config.getint("Slskd", "request_timeout", fallback=60)
+        slskd = slskd_api.SlskdClient(
+            host=slskd_host_url, api_key=slskd_api_key, url_base=slskd_url_base, timeout=slskd_request_timeout or None
+        )
         lidarr = LidarrAPI(lidarr_host_url, lidarr_api_key)
         wanted_records = []
         try:
