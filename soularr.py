@@ -56,6 +56,7 @@ slskd_api_key = None
 lidarr_api_key = None
 lidarr_download_dir = None
 lidarr_disable_sync = None
+lidarr_import_mode = None
 slskd_download_dir = None
 lidarr_host_url = None
 slskd_host_url = None
@@ -875,6 +876,16 @@ def downloaded_file_path(file):
     return os.path.join(slskd_download_dir, file["file_dir"].split("\\")[-1], file["filename"].split("\\")[-1])
 
 
+def normalize_import_mode(value):
+    """The import_mode setting as Move or Copy, or an empty string to leave the choice to Lidarr."""
+    mode = value.strip().capitalize()
+    if mode in ("Move", "Copy"):
+        return mode
+    if mode:
+        logger.warning(f"Ignoring import_mode '{value}'. Use Move or Copy. Lidarr's own default is used instead.")
+    return ""
+
+
 def process_completed_album(album_data, failed_grab):
     os.chdir(slskd_download_dir)
     if rename_download_folders is True:
@@ -945,9 +956,11 @@ def process_completed_album(album_data, failed_grab):
                 song.save()
             except Exception:
                 logger.exception(f"Error writing tags for: {file['import_path']}")
+        import_options = {"importMode": lidarr_import_mode} if lidarr_import_mode else {}
         command = lidarr.post_command(
             name="DownloadedAlbumsScan",
             path=album_data["import_folder"],
+            **import_options,
         )  # Album all tagged up and in a correctly named folder. This should work more reliably
         logger.info(f"Starting Lidarr import for: {album_data['title']} ID: {command['id']}")
 
@@ -1452,6 +1465,7 @@ def main():
         lidarr_api_key, \
         lidarr_download_dir, \
         lidarr_disable_sync, \
+        lidarr_import_mode, \
         slskd_download_dir, \
         lidarr_host_url, \
         slskd_host_url, \
@@ -1577,6 +1591,7 @@ def main():
 
         lidarr_download_dir = config["Lidarr"]["download_dir"]
         lidarr_disable_sync = config.getboolean("Lidarr", "disable_sync", fallback=False)
+        lidarr_import_mode = normalize_import_mode(config.get("Lidarr", "import_mode", fallback=""))
 
         slskd_download_dir = config["Slskd"]["download_dir"]
 
