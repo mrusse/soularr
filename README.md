@@ -181,6 +181,8 @@ host_url = http://lidarr:8686
 download_dir = /data/slskd_downloads
 # If true, Lidarr won't auto-import from Slskd
 disable_sync = False
+# Move or Copy. Empty lets Lidarr move the files. With Copy, clear download_dir yourself
+import_mode =
 
 [Slskd]
 # Create manually (see docs)
