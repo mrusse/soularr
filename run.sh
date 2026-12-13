@@ -1,3 +1,4 @@
+
 #!/bin/bash
 
 #This script is used when running the app through docker. It handles scheduling the script.
@@ -10,7 +11,9 @@ INTERVAL=${SCRIPT_INTERVAL:-300}
 if [ "${WEBUI_ENABLED:-true}" = "true" ]; then
 
     # If WEBUI_PORT is set, change the default listening port
+    # If WEBUI_HOST is set, change the default listening host
     _WEBUI_ARGS=()
+
     if [ -n "${WEBUI_PORT:-}" ]; then
         _NUMBERRE='^[0-9]+$'
 
@@ -21,7 +24,11 @@ if [ "${WEBUI_ENABLED:-true}" = "true" ]; then
         fi
     fi
 
-    python -u /app/webui/webui.py "${_WEBUI_ARGS[@]}" "$@" &
+    if [ -n "${WEBUI_HOST:-}" ]; then
+        _WEBUI_ARGS+=("--host" "${WEBUI_HOST}")
+    fi
+
+    python -u /app/webui/webui.py "${_WEBUI_ARGS[@]}" "$" &
 fi
 
 while true; do
