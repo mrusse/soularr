@@ -1,4 +1,4 @@
-FROM python:3.11
+FROM python:3.11-alpine
 
 WORKDIR /app
 
@@ -6,9 +6,7 @@ COPY requirements.txt soularr.py run.sh .
 COPY webui/ webui/
 COPY resources/ resources/
 
-RUN apt-get update \
-    && apt-get install -y tini \
-    && rm -rf /var/lib/apt/lists/* \
+RUN apk add --no-cache bash tini procps \
     && pip install --no-cache-dir -r requirements.txt \
     && sed -i 's/\r$//' run.sh \
     && chmod +x run.sh
