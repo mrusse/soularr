@@ -33,6 +33,17 @@ Make sure Lidarr can see your Slskd download directory, if you are running Lidar
 
 The script requires an api key from Slskd. Take a look at their [docs](https://github.com/slskd/slskd/blob/master/docs/config.md#authentication) on how to set it up (all you have to do is add it to the yml file under `web, authentication, api_keys, my_api_key`).
 
+Soularr doesn't clear finished downloads from Slskd's transfer list, so other tools or manual downloads using the same Slskd instance aren't affected. To have Slskd clear them automatically, set the `retention` options in your `slskd.yml` (values are in minutes):
+
+```yaml
+retention:
+  transfers:
+    download:
+      succeeded: 1440
+      errored: 1440
+      cancelled: 1440
+```
+
 ## Docker
 
 The best way to run the script is through Docker. A Docker image is available through [ghcr.io](https://github.com/mrusse/soularr/pkgs/container/soularr) and [dockerhub](https://hub.docker.com/r/mrusse08/soularr).
