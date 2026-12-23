@@ -512,6 +512,17 @@ def filter_list(albums):
         return None
 
 
+def search_is_complete(search_state):
+    """Return True once slskd reports a search is no longer requested, queued, or in progress."""
+    if isinstance(search_state, dict):
+        if "isComplete" in search_state:
+            return bool(search_state["isComplete"])
+        state = str(search_state.get("state", ""))
+    else:
+        state = str(search_state or "")
+    return state not in ("", "None", "Requested", "Queued", "InProgress") and not state.startswith("InProgress")
+
+
 def search_for_album(album):
     album_title = album["title"]
     artist_name = album["artist"]["artistName"]
@@ -552,11 +563,16 @@ def search_for_album(album):
     time.sleep(5)
     start_time = time.time()
     while True:
-        if slskd.searches.state(search["id"], False)["state"] != "InProgress":  # Added False here as we don't want the search results here. Just the state.
+        if search_is_complete(slskd.searches.state(search["id"], False)):  # Added False here as we don't want the search results here. Just the state.
             break
         time.sleep(1)
         if (time.time() - start_time) > search_timeout / 1000 + 60:
             logger.error("Failed to perform search via SLSKD due to timeout on search results.")
+            if delete_searches:
+                try:
+                    slskd.searches.delete(search["id"])
+                except Exception:
+                    logger.warning(f"Failed to delete timed-out search {search['id']}", exc_info=True)
             return False
 
     search_results = slskd.searches.search_responses(search["id"])  # We use this API call twice. Let's just cache it locally.
