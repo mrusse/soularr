@@ -193,16 +193,52 @@ def sanitize_folder_name(folder_name):
 
 
 def cancel_and_delete(files):
+    base_dir = os.path.realpath(slskd_download_dir)
+    touched_dirs = set()
+
     for file in files:
         try:
             slskd.transfers.cancel_download(username=file["username"], id=file["id"])
         except Exception:
             logger.warning(f"Failed to cancel download {file['filename']} for {file['username']}", exc_info=True)
-        delete_dir = file["file_dir"].split("\\")[-1]
-        os.chdir(slskd_download_dir)
 
-        if os.path.exists(delete_dir):
-            shutil.rmtree(delete_dir)
+        raw_dir = (file.get("file_dir") or "").replace("\\", "/").rstrip("/")
+        dir_name = raw_dir.rsplit("/", 1)[-1] if raw_dir else ""
+        raw_filename = (file.get("filename") or "").replace("\\", "/").rstrip("/")
+        file_name = raw_filename.rsplit("/", 1)[-1] if raw_filename else ""
+
+        if not dir_name or dir_name in (".", "..") or not file_name or file_name in (".", ".."):
+            continue
+
+        target_dir = os.path.realpath(os.path.join(base_dir, dir_name))
+        try:
+            if os.path.commonpath([base_dir, target_dir]) != base_dir or target_dir == base_dir:
+                continue
+        except ValueError:
+            continue
+
+        target_file = os.path.join(target_dir, file_name)
+        resolved_file = os.path.realpath(target_file)
+        try:
+            if os.path.commonpath([target_dir, resolved_file]) != target_dir or resolved_file == target_dir:
+                continue
+        except ValueError:
+            continue
+
+        if os.path.isfile(target_file) or os.path.islink(target_file):
+            try:
+                os.remove(target_file)
+            except OSError:
+                logger.warning(f"Failed to delete cancelled download file {target_file}", exc_info=True)
+        touched_dirs.add(target_dir)
+
+    for target_dir in touched_dirs:
+        if os.path.isdir(target_dir):
+            try:
+                if not os.listdir(target_dir):
+                    os.rmdir(target_dir)
+            except OSError:
+                logger.warning(f"Failed to remove empty download directory {target_dir}", exc_info=True)
 
 
 def release_trackcount_mode(releases):
