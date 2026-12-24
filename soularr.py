@@ -638,6 +638,22 @@ def slskd_do_enqueue(username, files, file_dir):
         return None
 
 
+def slskd_outage(check_login=True):
+    """
+    Returns why slskd can't be used right now, or None if it can.
+    Searches need slskd to be logged in to Soulseek; pass check_login=False if only its API is needed.
+    """
+    try:
+        state = slskd.server.state()
+    except requests.exceptions.RequestException as ex:
+        # A requests Response is falsy for 4xx/5xx, so compare with None.
+        reason = f"HTTP {ex.response.status_code}" if ex.response is not None else type(ex).__name__
+        return f"slskd is not available ({reason})"
+    if check_login and state.get("isLoggedIn") is False:
+        return "slskd is not logged in to Soulseek"
+    return None
+
+
 def slskd_download_status(downloads):
     """
     Takes a list of files and gets the status of each file and packs it into the file object.
@@ -856,11 +872,28 @@ def search_and_queue(albums):
     failed_search = []
     for i, album in enumerate(albums):
         search_start = time.time()
-        if search_for_album(album):
-            if not find_download(album, grab_list):
+        found_results = False
+        grabbed = False
+        outage = slskd_outage()
+        if not outage:
+            try:
+                found_results = search_for_album(album)
+                grabbed = found_results and find_download(album, grab_list)
+            except requests.exceptions.RequestException:
+                if not slskd_outage():
+                    raise
+            if not grabbed:
+                outage = slskd_outage()  # If slskd went down during the search, the album didn't fail
+
+        if outage:
+            logger.warning(f"{outage}. Not searching for the remaining {len(albums) - i} album(s) in this run.")
+            break
+
+        if not grabbed:
+            if found_results:
                 failed_grab.append(album)
-        else:
-            failed_search.append(album)
+            else:
+                failed_search.append(album)
 
         if minimum_search_interval > 0 and i < len(albums) - 1:
             elapsed = time.time() - search_start
@@ -1057,7 +1090,28 @@ def monitor_downloads(grab_list, failed_grab):
         grab_list[album_id]["rejected_retries"] += 1
         return True  # Requeued one file; wait for next monitoring iteration
 
+    outage_start = None
     while True:
+        outage = slskd_outage(check_login=False) if grab_list else None
+        if outage:
+            if outage_start is None:
+                outage_start = time.time()
+                logger.warning(f"{outage}. Waiting for it to come back, {len(grab_list)} album(s) still downloading.")
+            elif time.time() - outage_start >= stalled_timeout:
+                # Whatever is left in grab_list didn't fail, so it stays wanted and is searched for again.
+                logger.warning(f"{outage}. No longer waiting for {len(grab_list)} album(s), they are still wanted.")
+                break
+            time.sleep(5)
+            continue
+        if outage_start is not None:
+            # Time spent waiting for slskd doesn't count toward an album's timeouts.
+            downtime = time.time() - outage_start
+            for album in grab_list.values():
+                if "count_start" in album:
+                    album["count_start"] += downtime
+            logger.info(f"slskd is back after {downtime:.0f}s")
+            outage_start = None
+
         for album_id in list(grab_list.keys()):
             grab_list[album_id].setdefault("count_start", time.time())
             elapsed = time.time() - grab_list[album_id]["count_start"]
@@ -1131,6 +1185,7 @@ def grab_most_wanted(albums):
     """
 
     grab_list, failed_search, failed_grab = search_and_queue(albums)
+    queued = set(grab_list)
 
     total_albums = len(grab_list)
     logger.info(f"Total Downloads added: {total_albums}")
@@ -1145,7 +1200,10 @@ def grab_most_wanted(albums):
 
     monitor_downloads(grab_list, failed_grab)
 
-    update_search_attempts(albums, failed_search + failed_grab)
+    # An slskd outage can leave albums unsearched, or still in grab_list. They neither failed nor succeeded.
+    failed = failed_search + failed_grab
+    settled = (queued - set(grab_list)) | {album["id"] for album in failed}
+    update_search_attempts([album for album in albums if album["id"] in settled], failed)
 
     count = len(failed_search) + len(failed_grab)
     for album in failed_search:
@@ -1639,6 +1697,13 @@ def main():
             host=slskd_host_url, api_key=slskd_api_key, url_base=slskd_url_base, timeout=slskd_request_timeout or None
         )
         lidarr = LidarrAPI(lidarr_host_url, lidarr_api_key)
+
+        # Checked before reading the wanted list, so incrementing_page doesn't move on without searching
+        outage = slskd_outage()
+        if outage:
+            logger.warning(f"{outage}. Skipping this run.")
+            return
+
         wanted_records = []
         try:
             for source in search_sources:
