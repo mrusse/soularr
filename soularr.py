@@ -386,7 +386,9 @@ def check_for_match(tracks, allowed_filetype, file_dirs, username):
 
             try:
                 if version_check:
-                    directory = slskd.users.directory(username=username, directory=file_dir)[0]
+                    # slskd can answer with an empty list for one folder, the user's other folders may still be fine
+                    directories = slskd.users.directory(username=username, directory=file_dir)
+                    directory = directories[0] if directories else {"files": []}
                 else:
                     directory = slskd.users.directory(username=username, directory=file_dir)
             except Exception:
